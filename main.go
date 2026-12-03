@@ -23,6 +23,8 @@ Rules:
 - Do not mention files that were excluded from the diff.`
 
 func main() {
+	var verbose bool
+
 	rootCmd := &cobra.Command{
 		Use:   "commit",
 		Short: "Generate a git commit message for staged changes using an LLM",
@@ -37,9 +39,10 @@ Flow:
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return run(cmd.Context())
+			return run(cmd.Context(), verbose)
 		},
 	}
+	rootCmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Show verbose request/response error details")
 
 	rootCmd.AddCommand(initCmd())
 
@@ -119,7 +122,7 @@ func exampleEnv() string {
 	return "# API keys for configured providers\n# Default env var name is <PROVIDER>_API_KEY (uppercased, non-alnum -> _)\nOPENAI_API_KEY=\n"
 }
 
-func run(ctx context.Context) error {
+func run(ctx context.Context, verbose bool) error {
 	// Ensure .env permissions if present.
 	_ = config.EnsureEnvPermissions()
 
@@ -164,6 +167,7 @@ func run(ctx context.Context) error {
 	userPrompt := buildUserPrompt(files, stat, diff, model.MaxInputTokens, systemPrompt)
 
 	client := llm.New(provider.URL, provider.APIKey, model.Name, model.MaxOutputTokens)
+	client.Verbose = verbose
 	msg, err := client.Complete(ctx, systemPrompt, userPrompt)
 	if err != nil {
 		return err

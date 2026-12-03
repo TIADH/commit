@@ -16,6 +16,7 @@ type Client struct {
 	APIKey     string
 	Model      string
 	MaxOutput  int
+	Verbose    bool
 	HTTPClient *http.Client
 }
 
@@ -74,6 +75,9 @@ func (c *Client) Complete(ctx context.Context, systemPrompt, userPrompt string) 
 
 	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
+		if c.Verbose {
+			return "", fmt.Errorf("request completion: %w (endpoint: %s)", err, endpoint)
+		}
 		return "", fmt.Errorf("request completion: %w", err)
 	}
 	defer resp.Body.Close()
@@ -88,17 +92,26 @@ func (c *Client) Complete(ctx context.Context, systemPrompt, userPrompt string) 
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			return "", fmt.Errorf("llm api error (status %d): %s", resp.StatusCode, strings.TrimSpace(string(body)))
 		}
+		if c.Verbose {
+			return "", fmt.Errorf("decode response: %w\nresponse: %s", err, strings.TrimSpace(string(body)))
+		}
 		return "", fmt.Errorf("decode response: %w", err)
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		if cr.Error != nil && cr.Error.Message != "" {
-			return "", fmt.Errorf("llm api error: %s", cr.Error.Message)
+			if c.Verbose {
+				return "", fmt.Errorf("llm api error (status %d): %s\nresponse: %s", resp.StatusCode, cr.Error.Message, strings.TrimSpace(string(body)))
+			}
+			return "", fmt.Errorf("llm api error (status %d): %s", resp.StatusCode, cr.Error.Message)
 		}
 		return "", fmt.Errorf("llm api error (status %d): %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 
 	if cr.Error != nil && cr.Error.Message != "" {
+		if c.Verbose {
+			return "", fmt.Errorf("llm api error: %s\nresponse: %s", cr.Error.Message, strings.TrimSpace(string(body)))
+		}
 		return "", fmt.Errorf("llm api error: %s", cr.Error.Message)
 	}
 	if len(cr.Choices) == 0 {
